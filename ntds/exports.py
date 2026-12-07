@@ -119,6 +119,9 @@ def export_results(results, output_dir):
     if results["policy"]:
 
         policy = results["policy"]
+        min_password_age = policy["minpwdage"]
+        if min_password_age == "less than a minute":
+            min_password_age = "Unverified (BloodHound reported: less than a minute)"
 
         write_lines(
             output_dir / "domain-policy.txt",
@@ -128,7 +131,7 @@ def export_results(results, output_dir):
                 f"Minimum Password Length : {policy['minpwdlength']}",
                 f"Password History Length : {policy['pwdhistorylength']}",
                 f"Lockout Threshold       : {policy['lockoutthreshold']}",
-                f"Minimum Password Age    : {policy['minpwdage']}",
+                f"Minimum Password Age    : {min_password_age}",
                 f"Maximum Password Age    : {policy['maxpwdage']}",
             ]
         )

@@ -491,6 +491,30 @@ class AuditReliabilityTests(unittest.TestCase):
                 "unavailable",
             )
 
+    def test_domain_policy_marks_ambiguous_minimum_password_age_unverified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ntds = root / "ntds.txt"
+            ntds.write_text("", encoding="utf-8")
+            archive_path = root / "bloodhound.zip"
+            for age, expected in (
+                ("less than a minute", "Unverified (BloodHound reported: less than a minute)"),
+                ("1 day", "1 day"),
+            ):
+                with self.subTest(age=age):
+                    with zipfile.ZipFile(archive_path, "w") as archive:
+                        archive.writestr("domains.json", json.dumps({
+                            "data": [{"Properties": {
+                                "domain": "example.test", "minpwdlength": 8,
+                                "pwdhistorylength": 24, "lockoutthreshold": 5,
+                                "minpwdage": age, "maxpwdage": "6 weeks",
+                            }}],
+                        }))
+                    organise_dataset(ntds, root, bloodhound_file=archive_path)
+                    policy = (root / "domain-policy.txt").read_text(encoding="utf-8")
+                    self.assertIn(f"Minimum Password Age    : {expected}\n", policy)
+                    self.assertIn("Maximum Password Age    : 6 weeks\n", policy)
+
     def test_audits_isolate_real_exports_and_reports(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

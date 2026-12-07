@@ -44,6 +44,11 @@ Use `password-audit organise --help` for the installed version's full help.
 | `.ntds-enabled.txt`, `.ntds-disabled.txt`, `.ntds-machines.txt` | Intermediate records used by the workflow. |
 | `.testing-accounts.txt` | Accounts excluded by `--filter`, when any match. |
 
+When BloodHound reports the minimum password age as `less than a minute`,
+`domain-policy.txt` labels it unverified and retains the original value.
+RustHound-CE can produce that label for zero and for some longer durations,
+so confirm the effective policy before interpreting it.
+
 The output includes password hashes and may include recovered plaintext
 passwords. Store it securely and restrict access to the assessment team.
 
