@@ -10,6 +10,9 @@ guidance based on identified findings. Analysis logic should
 remain within the analysis module.
 """
 
+from common.references import REFERENCE_TITLES
+
+
 def remediation_guidance(results):
     """
     Generate remediation guidance based on password audit findings.
@@ -277,4 +280,4 @@ def remediation_references(results):
             "https://www.ncsc.gov.uk/blog-post/the-logic-behind-three-random-words"
         )
 
-    return "\n".join(f"- [{url}]({url})" for url in sorted(references))
+    return "\n".join(f"- [{REFERENCE_TITLES[url]}]({url})" for url in sorted(references))

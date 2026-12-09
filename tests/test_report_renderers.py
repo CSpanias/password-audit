@@ -45,6 +45,7 @@ from analysis.technical_commentary import (
     technical_commentary,
 )
 from common.utils import num_to_word, username_base
+from common.references import REFERENCE_TITLES
 
 REPORT = {
     "summary": {
@@ -60,8 +61,8 @@ REPORT = {
     "technical_commentary": "Technical commentary text.",
     "remediation_guidance": "Remediation guidance text.",
     "references": (
-        "- [https://example.test/passwords](https://example.test/passwords)\n"
-        "- [https://example.test/policy(v=1)]"
+        "- [Example - Passwords](https://example.test/passwords)\n"
+        "- [Example - Policy]"
         "(https://example.test/policy(v=1))"
     ),
     "findings": [{
@@ -142,6 +143,7 @@ class HtmlReportTests(unittest.TestCase):
         self.assertIn('link.rel = "noopener noreferrer"', html)
         self.assertIn('markdown.push(`### References\\n\\n${references}`)', html)
         self.assertIn("const references = finding.references || []", html)
+        self.assertIn('referenceTitles[url] || "External reference"', html)
         self.assertIn("detail.append(heading, renderReferenceList(markdown))", html)
         self.assertNotIn('["references", "References"]', html)
         self.assertIn("\\u003c/script\\u003e\\u003cimg", html)
@@ -268,8 +270,12 @@ class HtmlReportTests(unittest.TestCase):
         self.assertIn(base + "#length", findings["PWD-POLICY-001"]["references"])
         self.assertIn(base + "#complexity", findings["PWD-STATS-001"]["references"])
         references = remediation_references(results)
-        for anchor in ("appA", "length", "complexity"):
-            self.assertEqual(references.count(f"({base}#{anchor})"), 1)
+        for anchor, title in (
+            ("appA", "NIST - SP 800-63B: Password strength"),
+            ("length", "NIST - SP 800-63B: Password length"),
+            ("complexity", "NIST - SP 800-63B: Password complexity"),
+        ):
+            self.assertEqual(references.count(f"[{title}]({base}#{anchor})"), 1)
         self.assertIn(
             "Strict composition rules can encourage predictable choices and make passwords harder to remember.",
             technical_commentary(results),
@@ -284,6 +290,44 @@ class HtmlReportTests(unittest.TestCase):
         self.assertNotIn("PWD-POLICY-001", {
             finding["id"] for finding in build_findings_dict(results)
         })
+
+    def test_reference_titles_cover_all_conditional_report_references(self):
+        results = build_results(
+            ntlm_mapped_passwords=[], domain_admins=[], company_words=[],
+            minimum_length=8, enabled_users=[], domain_name="example.test",
+            lm_users=[], lm_mapped_passwords=[], ntds_users=[],
+        )
+        results["admins"]["count"] = 1
+        results["lm_hashes"]["count"] = 1
+        results["password_reuse_general"]["sharedPasswords"] = 1
+        results["username_passwords"]["count"] = 1
+        results["password_length"]["count"] = 1
+        results["character_classes"] = {"lowercase": 1}
+        results["hibp"] = {"count": 1}
+        references = remediation_references(results)
+        links = re.findall(r"^- \[([^\]]+)\]\((.+)\)$", references, re.MULTILINE)
+        self.assertEqual(len(links), len(REFERENCE_TITLES))
+        self.assertEqual({url for _, url in links}, set(REFERENCE_TITLES))
+        for title, url in links:
+            self.assertEqual(title, REFERENCE_TITLES[url])
+            self.assertIn(" - ", title)
+            self.assertNotIn("https://", title)
+        self.assertIn(
+            "[Have I Been Pwned - Pwned Passwords](https://haveibeenpwned.com/Passwords)",
+            references,
+        )
+        self.assertIn(
+            "[Microsoft - Password guidelines for administrators]"
+            "(https://learn.microsoft.com/en-us/microsoft-365/admin/misc/"
+            "password-policy-recommendations?view=o365-worldwide#password-guidelines-for-administrators)",
+            references,
+        )
+        html = render_html({"findings": [{"references": [
+            "https://pages.nist.gov/800-63-4/sp800-63b.html#length"
+        ]}]})
+        titles = json.loads(re.search(r"const referenceTitles = (.*);", html).group(1))
+        self.assertEqual(titles["https://pages.nist.gov/800-63-4/sp800-63b.html#length"],
+                         "NIST - SP 800-63B: Password length")
 
     def test_findings_sidecar_keeps_its_json_envelope(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1155,6 +1199,9 @@ class HtmlReportTests(unittest.TestCase):
         )
         text = commentary_password_reuse(results)
         expected_accounts = ", ".join(f"user\\|{i}" for i in range(5)) + ", +2 more"
+        self.assertTrue(text.startswith(
+            "A total of six distinct recovered passwords were reused across multiple user accounts"
+        ))
         self.assertIn("| Password | Times Seen | Percentage | Accounts |", text)
         self.assertIn(f"| P\\|*****d1 | 7 | 38.9% | {expected_accounts} |", text)
         self.assertNotIn("user\\|5", text)
@@ -1182,6 +1229,9 @@ class HtmlReportTests(unittest.TestCase):
             domain_name="example.test", lm_users=[], lm_mapped_passwords=[], ntds_users=[],
         )
         text = commentary_password_reuse(results)
+        self.assertTrue(text.startswith(
+            "One recovered password was reused across multiple user accounts"
+        ))
         self.assertIn("| 110 | 100.0% | user000, user001, user002, user003, user004, +105 more |",
                       text)
         self.assertNotIn("user005", text)
@@ -1696,7 +1746,7 @@ class HtmlReportTests(unittest.TestCase):
         self.assertIn("### Password Complexity\n\n", text)
         self.assertNotIn("### Privileged Accounts", text)
         self.assertNotIn("### LM Hashes", text)
-        self.assertLess(text.index("A password was reused"),
+        self.assertLess(text.index("One recovered password was reused"),
                         text.index("One shared NTLM hash"))
         results["privileged_users"]["status"] = "incomplete"
         results["lm_hashes"].update({

@@ -620,8 +620,10 @@ def commentary_password_reuse(results):
 
     lines = []
 
+    count = len(reused_passwords)
     lines.append(
-        f"{'Passwords were' if len(reused_passwords) != 1 else 'A password was'} reused across multiple user accounts "
+        f"{count_sentence_start(count)} {'distinct ' if count != 1 else ''}recovered "
+        f"password{'s were' if count != 1 else ' was'} reused across multiple user accounts "
         "within the recovered credential dataset. Reuse of credentials "
         "reduces password diversity and increases the potential impact "
         "of credential compromise, as a single recovered password may "

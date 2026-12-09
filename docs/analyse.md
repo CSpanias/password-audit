@@ -139,7 +139,8 @@ The HTML report is self-contained and works offline. Each narrative section's
 **Copy All Markdown** copies all available narrative sections with their
 titles. Remediation references are included as Markdown links under a
 level-three References heading in both copy options. In the HTML report,
-each reference is a clickable link.
+each reference is a clickable link labelled with its publisher and title.
+The JSON sidecar retains the original reference URLs.
 
 The default JSON findings sidecar has this shape:
 

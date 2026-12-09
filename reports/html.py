@@ -2,6 +2,8 @@
 
 import json
 
+from common.references import REFERENCE_TITLES
+
 
 def _safe_json(report):
     return (
@@ -84,6 +86,7 @@ def render_html(report):
   <script id="report-data" type="application/json">{data}</script>
   <script>
     const report = JSON.parse(document.getElementById("report-data").textContent);
+    const referenceTitles = {_safe_json(REFERENCE_TITLES)};
     const summary = report.summary || {{}};
     const findings = report.findings || [];
     const number = value => new Intl.NumberFormat().format(Number(value) || 0);
@@ -307,7 +310,8 @@ def render_html(report):
         const detail = document.createElement("details");
         const heading = document.createElement("summary");
         heading.textContent = "References";
-        const markdown = references.map(url => `- [${{url}}](${{url}})`).join("\\n");
+        const markdown = references.map(url =>
+          `- [${{referenceTitles[url] || "External reference"}}](${{url}})`).join("\\n");
         detail.append(heading, renderReferenceList(markdown));
         card.append(detail);
       }}
