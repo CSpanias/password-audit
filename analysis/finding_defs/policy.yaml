@@ -15,4 +15,4 @@ non-compliant-passwords:
     appropriate and enforce the intended minimum length.
   references:
     - https://pages.nist.gov/800-63-4/sp800-63b.html#length
-  description_template: "A total of {count} recovered password{s} {were_was} shorter than the configured domain minimum. Fine-grained policies or earlier policy changes may explain these results; verify each account's effective policy before treating them as violations."
+  description_template: "{count_phrase} recovered password{s} {were_was} shorter than the configured domain minimum. Fine-grained policies or earlier policy changes may explain these results; verify each account's effective policy before treating them as violations."

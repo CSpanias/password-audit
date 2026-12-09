@@ -13,7 +13,7 @@ password-audit:
     of credential-based attacks.
   references:
     - https://pages.nist.gov/800-63-4/sp800-63b.html#appA
-  description_template: "A total of {count} plaintext password{s} {were_was} recovered from {enabled} enabled account{enabled_s}."
+  description_template: "{count_phrase} plaintext password{s} {were_was} recovered from {enabled} enabled account{enabled_s}."
 
 password-statistics:
   id: PWD-STATS-001

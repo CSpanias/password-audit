@@ -70,6 +70,11 @@ def num_to_word(value):
     return f"{value:,}"
 
 
+def count_sentence_start(count):
+    """Format a count at the start of a report sentence."""
+    return "One" if count == 1 else f"A total of {num_to_word(count)}"
+
+
 def format_count_warnings(warnings, sentence_start=False):
     """Format warning counts for report prose without changing the source data."""
     formatted = []

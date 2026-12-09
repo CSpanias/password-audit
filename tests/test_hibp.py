@@ -34,20 +34,40 @@ def test_hibp_commentary_includes_up_to_five_account_examples():
         "Have I Been Pwned (HIBP) maintains Pwned Passwords, a dataset of "
         "passwords exposed in known data breaches."
     ) in text
-    assert "against a locally downloaded copy of the dataset." in text
-    assert "A total of six accounts had matching password hashes." in text
+    assert "against a locally downloaded copy of the dataset, and six had matching password hashes." in text
     assert (
-        "However, it should be noted that a matching hash does not mean "
+        "**Note**: A matching hash does not mean "
         "the account itself appeared in a breach."
     ) in text
+    assert text.index("| eve |") < text.index("**Note**:")
     assert "Matching passwords may not have been recovered" not in text
     assert "A non-match does not establish" not in text
     assert f"| Username | NTLM Hash |\n| ---------- | ---------- |\n| ali\\|ce | {masked_hash} |" in text
     assert f"| eve | {masked_hash} |" in text
     assert "frank" not in text
 
+    many = commentary_hibp({
+        "hibp": {"checked": 2062, "count": 444, "examples": examples}
+    })
+    assert (
+        "A total of 2,062 enabled user accounts were checked against a locally downloaded "
+        "copy of the dataset, and 444 had matching password hashes."
+    ) in many
+
+    one = commentary_hibp({
+        "hibp": {"checked": 1, "count": 1, "examples": examples[:1]}
+    })
+    assert (
+        "One enabled user account was checked against a locally downloaded copy of the "
+        "dataset, and one had a matching password hash."
+    ) in one
+    assert one.index("| ali\\|ce |") < one.index("**Note**:")
+
     zero = commentary_hibp({"hibp": {"checked": 1, "count": 0, "accounts": [], "examples": []}})
     assert "| Username |" not in zero
+    assert "One enabled user account was checked" in zero
+    assert "and none had matching password hashes." in zero
+    assert "\n\n**Note**:" in zero
     assert "A matching hash would not mean the account itself appeared in a breach." in zero
     assert commentary_hibp({}) == ""
 
@@ -347,12 +367,12 @@ def test_analyse_reports_matches_without_recovered_passwords(monkeypatch, tmp_pa
     findings = json.loads((tmp_path / "password-audit-findings.json").read_text())
     finding = next(f for f in findings["findings"] if f["id"] == "PWD-BREACH-001")
     assert finding["affected_assets"] == ["alice"]
-    assert "A total of one enabled user account was" in finding["description"]
+    assert "One enabled user account was" in finding["description"]
     assert "A total of two enabled user accounts were checked" in report
-    assert "A total of one account had a matching password hash" in report
+    assert "and one had a matching password hash" in report
     assert "| alice | ab" + "*" * 28 + "11 |" in report
     assert (
-        "However, it should be noted that a matching hash does not mean "
+        "**Note**: A matching hash does not mean "
         "the account itself appeared in a breach."
     ) in report
     assert "did not identify any significant" not in report

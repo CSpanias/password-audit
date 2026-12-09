@@ -220,7 +220,11 @@ class HtmlReportTests(unittest.TestCase):
             results[key]["count"] = 1
         findings = build_findings_dict(results)
         hash_reuse = next(item for item in findings if item["id"] == "PWD-REUSE-003")
-        self.assertIn("A total of one account is affected.", hash_reuse["description"])
+        self.assertIn("One account is affected.", hash_reuse["description"])
+        for finding in findings:
+            if finding["id"] != "PWD-STATS-001":
+                self.assertTrue(finding["description"].startswith("One "), finding["id"])
+            self.assertNotIn("A total of one", finding["description"])
         cards = build_finding_summary(results, findings)
         self.assertEqual(len(cards), 13)
         self.assertEqual(
@@ -231,6 +235,23 @@ class HtmlReportTests(unittest.TestCase):
         self.assertTrue(all(card["count"] == 1 and card["unit"] for card in cards))
         self.assertTrue(all(card["label"] and "password" not in card["label"].lower()
                             for card in cards))
+
+        results["total_passwords"] = 2
+        results["admins"]["count"] = 2
+        results["privileged_users"]["accounts"].append({"username": "operator2", "groups": []})
+        results["lm_hashes"]["count"] = 2
+        results["lm_admins"]["count"] = 2
+        results["password_reuse_general"]["sharedPasswords"] = 2
+        results["similar_account_reuse"]["count"] = 2
+        results["ntlm_hash_reuse"]["groups"].append({"accounts": [{"username": "bob", "groups": []}]})
+        results["ntlm_hash_reuse"]["account_count"] = 2
+        results["hibp"]["count"] = 2
+        for key in ("password_length", "username_passwords", "company_words",
+                    "common_passwords", "date_passwords", "keyboard_walks"):
+            results[key]["count"] = 2
+        for finding in build_findings_dict(results):
+            if finding["id"] != "PWD-STATS-001":
+                self.assertTrue(finding["description"].startswith("A total of two "), finding["id"])
 
     def test_password_findings_and_report_include_relevant_nist_references(self):
         results = build_results(
@@ -412,7 +433,7 @@ class HtmlReportTests(unittest.TestCase):
         ]
         reuse = ntlm_hash_reuse(accounts, privileged)
         text = commentary_ntlm_hash_reuse({"ntlm_hash_reuse": reuse})
-        self.assertIn("A total of one shared NTLM hash was", text)
+        self.assertIn("One shared NTLM hash was", text)
         self.assertIn("across two enabled user accounts", text)
         self.assertIn("Of these, one includes an account in a selected privileged group.", text)
         self.assertNotIn("not identified in selected privileged groups", text)
@@ -538,11 +559,20 @@ class HtmlReportTests(unittest.TestCase):
             "one group member object could not be resolved because its record was not found "
             "in the BloodHound users or groups data. "
             "One ambiguous NTDS/BloodHound account match was omitted. "
-            "Some affected accounts may be missing. Group memberships include nested "
-            "membership and are limited to the collected BloodHound data; they are not "
-            "a complete assessment of all privileged access or attack paths.\n\n",
+            "Some affected accounts may be missing.\n\n",
             text,
         )
+        self.assertIn(
+            "| admin | Backup Operators |",
+            text,
+        )
+        self.assertIn(
+            "\n\n**Note**: Group memberships include nested membership and are limited "
+            "to the collected BloodHound data; they are not a complete assessment of "
+            "all privileged access or attack paths.",
+            text,
+        )
+        self.assertLess(text.index("| admin |"), text.index("**Note**:"))
         self.assertEqual(text.count("Group memberships include nested membership"), 1)
         self.assertNotIn("S-1-5-21-1-2-3", text)
         self.assertIn("A password was recovered for one account", text)
@@ -650,6 +680,7 @@ class HtmlReportTests(unittest.TestCase):
         introduction = summary.split("\n\n")[0]
         self.assertNotIn("positive observation", introduction)
         self.assertIn("The assessment demonstrated", introduction)
+        self.assertIn("from two enabled accounts (100.0%)", introduction)
         self.assertNotIn("simulated the activities", introduction)
 
         for finding in ("admins", "reuse", "length", "similar"):
@@ -695,6 +726,15 @@ class HtmlReportTests(unittest.TestCase):
         positive_results["similar_account_reuse"]["count"] = 0
         self.assertIn("many positive observations", executive_summary(positive_results))
 
+        positive_results.update(total_passwords=653, enabled_users=1000, crack_rate=65.3)
+        introduction = executive_summary(positive_results).split("\n\n")[0]
+        self.assertIn(
+            "a significant subset of user credentials (65.3%) could be recovered through offline "
+            "password cracking, indicating that a significant proportion of passwords remain "
+            "susceptible to compromise if credential data is exposed.",
+            introduction,
+        )
+
         positive_results["enabled_users"] = 0
         introduction = executive_summary(positive_results).split("\n\n")[0]
         self.assertIn("passwords could be recovered", introduction)
@@ -721,6 +761,7 @@ class HtmlReportTests(unittest.TestCase):
             (15.0, "a substantial subset", "a notable proportion of"),
             (29.9, "a substantial subset", "a notable proportion of"),
             (30.0, "a significant subset", "a significant proportion of"),
+            (65.3, "a significant subset", "a significant proportion of"),
             (100.0, "a significant subset", "a significant proportion of"),
         )
         for rate, subset, impact in cases:
@@ -730,7 +771,7 @@ class HtmlReportTests(unittest.TestCase):
                 results["crack_rate"] = rate
                 summary = executive_summary(results, []).split("\n\n")[0]
                 commentary = technical_commentary(results, []).split("\n\n")[1]
-                self.assertIn(f"{subset} of user credentials", summary)
+                self.assertIn(f"{subset} of user credentials ({rate}%) could be recovered", summary)
                 self.assertIn(f"{impact} passwords remain susceptible", summary)
                 self.assertIn(f"{impact} user credentials remain susceptible", commentary)
 
@@ -739,6 +780,7 @@ class HtmlReportTests(unittest.TestCase):
         summary = executive_summary(results, []).split("\n\n")[0]
         commentary = technical_commentary(results, []).split("\n\n")[1]
         self.assertIn("No plaintext passwords were recovered", summary)
+        self.assertIn("(0% of enabled accounts)", summary)
         self.assertIn("Password composition could not be assessed", commentary)
         self.assertNotIn("remain susceptible", commentary)
 
@@ -749,6 +791,7 @@ class HtmlReportTests(unittest.TestCase):
                 summary = executive_summary(results, []).split("\n\n")[0]
                 commentary = technical_commentary(results, []).split("\n\n")[1]
                 self.assertNotIn("subset of user credentials", summary)
+                self.assertNotIn("%", summary)
                 self.assertIn("No enabled user accounts were available to calculate a recovery rate", commentary)
                 self.assertNotIn("% of the assessed population", commentary)
                 self.assertNotIn("user credentials remain susceptible", commentary)
@@ -795,7 +838,7 @@ class HtmlReportTests(unittest.TestCase):
         self.assertIn("Active Directory (AD)", commentary)
         self.assertIn("one plaintext password from one enabled user account", commentary)
         self.assertIn("The recovered password was subsequently analysed", commentary)
-        self.assertIn("This account represents one of", commentary)
+        self.assertIn("DA accounts represent some of", commentary)
         self.assertIn("LAN Manager (LM) recovery results", commentary)
         self.assertEqual(commentary.count("LAN Manager (LM)"), 1)
         self.assertIn("LAN Manager (LM)", remediation_guidance(results))
@@ -845,9 +888,9 @@ class HtmlReportTests(unittest.TestCase):
                 findings = {f["id"]: f["description"] for f in build_findings_dict(results)}
                 guidance = remediation_guidance(results)
                 if count == 1:
-                    self.assertIn("one account was found storing a LAN Manager (LM) password hash",
+                    self.assertIn("One account was found storing a LAN Manager (LM) password hash",
                                   findings["LM-AUTH-001"])
-                    self.assertIn("one Domain Administrator account was found storing a LAN Manager (LM) password hash",
+                    self.assertIn("One Domain Administrator account was found storing a LAN Manager (LM) password hash",
                                   findings["DOMAIN-ADMIN-002"])
                     self.assertIn("a password whose NT LAN Manager (NTLM) hash matched the local",
                                   findings["PWD-BREACH-001"])
@@ -895,13 +938,13 @@ class HtmlReportTests(unittest.TestCase):
         self.assertNotIn("shared credentials involving selected privileged", summary)
         self.assertNotIn("NTLM hash comparison", summary)
         finding = next(f for f in build_findings_dict(results) if f["id"] == "PWD-REUSE-003")
-        self.assertIn("A total of one shared NT LAN Manager (NTLM) credential group was", finding["description"])
+        self.assertIn("One shared NT LAN Manager (NTLM) credential group was", finding["description"])
         self.assertNotIn("not identified in those groups", finding["description"])
         self.assertIn("Backup Operators", finding["evidence"][0])
         self.assertNotIn("(s)", finding["description"])
         self.assertNotIn("a" * 32, json.dumps(finding))
         audit_finding = next(f for f in build_findings_dict(results) if f["id"] == "PWD-AUDIT-001")
-        self.assertIn("one plaintext password was recovered from two enabled accounts",
+        self.assertIn("One plaintext password was recovered from two enabled accounts",
                       audit_finding["description"])
         hash_only = build_results(
             ntlm_mapped_passwords=[], domain_admins=[], company_words=[],
@@ -935,9 +978,9 @@ class HtmlReportTests(unittest.TestCase):
              "expose critical systems"),
             ("lm_hashes", "count", "A legacy LAN Manager (LM) password hash was present",
              "susceptible to offline password cracking"),
-            ("hibp", "count", "one account had a password hash matching known breach data",
+            ("hibp", "count", "One account had a password hash matching known breach data",
              "increasing the risk of compromise"),
-            ("password_length", "count", "A total of one recovered password fell below",
+            ("password_length", "count", "One recovered password fell below",
              "easier to guess or crack"),
             ("keyboard_walks", "count", "Predictable password construction was identified",
              "risk of credential compromise"),
@@ -982,7 +1025,7 @@ class HtmlReportTests(unittest.TestCase):
                       paragraph.lower())
         self.assertIn("one recovered password fell below", paragraph.lower())
         self.assertIn("In addition, a legacy LAN Manager", paragraph)
-        self.assertIn("Finally, a total of one recovered password", paragraph)
+        self.assertIn("Finally, one recovered password", paragraph)
         self.assertEqual(paragraph.count("The assessment"), 1)
         self.assertNotIn("Moreover", paragraph)
         self.assertNotIn("Some passwords matched known breach data", paragraph)
@@ -1054,7 +1097,7 @@ class HtmlReportTests(unittest.TestCase):
             "or systems and may undermine separation between accounts with different "
             "roles. A match against known breach data and predictable password construction "
             "were identified, placing affected accounts at greater risk of "
-            "compromise. Finally, a total of one recovered password fell below the domain's configured "
+            "compromise. Finally, one recovered password fell below the domain's configured "
             "minimum length and may be easier to guess or crack.",
         )
 
@@ -1146,8 +1189,8 @@ class HtmlReportTests(unittest.TestCase):
 
     def test_pattern_commentary_uses_correct_singular_and_plural(self):
         account = {"username": "alice", "password": "Password1", "shared_with": "alice_adm"}
-        for count, phrase in ((1, "one recovered password contained"),
-                              (2, "two recovered passwords contained")):
+        for count, phrase in ((1, "One recovered password contained"),
+                              (2, "A total of two recovered passwords contained")):
             for function, key in (
                 (commentary_username_passwords, "username_passwords"),
                 (commentary_common_passwords, "common_passwords"),
@@ -1156,13 +1199,38 @@ class HtmlReportTests(unittest.TestCase):
             ):
                 with self.subTest(count=count, section=key):
                     text = function({key: {"accounts": [account], "count": count, "stats": []}})
-                    self.assertIn(phrase, text)
+                    self.assertTrue(text.startswith(phrase))
                     self.assertNotIn("identified", text)
             reuse = commentary_similar_account_reuse({"similar_account_reuse": {
                 "accounts": [account], "count": count, "similarPairs": count,
             }})
-            self.assertIn("one account pair with similar names" if count == 1
-                          else "two account pairs with similar names", reuse)
+            self.assertTrue(reuse.startswith(
+                "One account pair with similar names" if count == 1
+                else "A total of two account pairs with similar names"
+            ))
+            self.assertIn("matching NT LAN Manager (NTLM) hashes", reuse)
+
+        for function, key in (
+            (commentary_username_passwords, "username_passwords"),
+            (commentary_common_passwords, "common_passwords"),
+            (commentary_date_passwords, "date_passwords"),
+            (commentary_keyboard_walks, "keyboard_walks"),
+        ):
+            with self.subTest(section=key):
+                self.assertTrue(function({key: {
+                    "accounts": [account], "count": 10, "stats": [],
+                }}).startswith("A total of 10 recovered passwords contained"))
+                self.assertEqual(function({key: {
+                    "accounts": [], "count": 0, "stats": [],
+                }}), "")
+
+        reuse = commentary_similar_account_reuse({"similar_account_reuse": {
+            "accounts": [account], "count": 10,
+        }})
+        self.assertTrue(reuse.startswith("A total of 10 account pairs with similar names"))
+        self.assertEqual(commentary_similar_account_reuse({"similar_account_reuse": {
+            "accounts": [], "count": 0,
+        }}), "")
 
     def test_pattern_evidence_uses_independent_term_and_password_counts(self):
         account = {"username": "alice", "password": "Summer1"}
@@ -1193,7 +1261,7 @@ class HtmlReportTests(unittest.TestCase):
             "checked": 1, "count": 1,
             "examples": [{"username": "alice", "masked_hash": "masked"}],
         }})
-        self.assertIn("one account had a matching password hash", text)
+        self.assertIn("and one had a matching password hash", text)
         self.assertIn("an example account and its masked matching NTLM hash:", text)
         results = build_results(
             ntlm_mapped_passwords=[{"username": "alice", "password": "short"}],
@@ -1244,7 +1312,7 @@ class HtmlReportTests(unittest.TestCase):
         self.assertEqual(finding["count"], 10)
         self.assertTrue(all("masked_hash" in account for account in finding["accounts"]))
         text = commentary_similar_account_reuse(hash_only)
-        self.assertIn("Matching NTLM hash examples:", text)
+        self.assertIn("The following table shows a sample of account pairs with matching NTLM hashes:", text)
         self.assertIn("ab****************************89", text)
         self.assertIn("Similar names do not establish", text)
         self.assertNotIn(hash_value, text)
@@ -1266,13 +1334,33 @@ class HtmlReportTests(unittest.TestCase):
         combined = build_results(ntlm_mapped_passwords=recovered, ntds_users=ntds_users, **kwargs)
         self.assertEqual(combined["similar_account_reuse"]["count"], 10)
         text = commentary_similar_account_reuse(combined)
-        self.assertIn("Recovered password examples:", text)
-        self.assertIn("Matching NTLM hash examples:", text)
+        self.assertIn("The following table shows an account pair sharing a recovered password:", text)
+        self.assertIn("The following table shows a sample of account pairs with matching NTLM hashes:", text)
         self.assertNotIn("Secret123", text)
         without_hashes = build_results(ntlm_mapped_passwords=recovered, ntds_users=None, **kwargs)
         self.assertEqual(without_hashes["similar_account_reuse"]["count"], 1)
-        self.assertNotIn("Matching NTLM hash examples:",
+        self.assertNotIn("| NTLM Hash |",
                          commentary_similar_account_reuse(without_hashes))
+
+    def test_similar_account_example_introductions_match_displayed_pairs(self):
+        for field, value, singular, plural in (
+            ("password", "Secret123",
+             "The following table shows an account pair sharing a recovered password:",
+             "The following table shows a sample of account pairs sharing recovered passwords:"),
+            ("masked_hash", "ab****************************89",
+             "The following table shows an account pair with a matching NTLM hash:",
+             "The following table shows a sample of account pairs with matching NTLM hashes:"),
+        ):
+            for count, heading in ((1, singular), (2, plural)):
+                with self.subTest(field=field, count=count):
+                    examples = [
+                        {"username": f"user{i}", "shared_with": f"user{i}_adm", field: value}
+                        for i in range(count)
+                    ]
+                    text = commentary_similar_account_reuse({"similar_account_reuse": {
+                        "accounts": examples, "count": count,
+                    }})
+                    self.assertIn(f"\n\n{heading}\n\n| Username |", text)
 
     def test_large_similar_hash_group_counts_all_pairs_with_bounded_examples(self):
         users = [
@@ -1458,16 +1546,29 @@ class HtmlReportTests(unittest.TestCase):
         results = {"admins": {"accounts": admins, "count": 1}, "privileged_users": privileged}
         high = commentary_admins(results)
         other = commentary_privileged_users(results)
-        self.assertIn("two Domain or Enterprise Administrator accounts", high)
+        self.assertIn("A total of two Domain Administrator (DA) or Enterprise Administrator (EA) accounts", high)
+        self.assertIn("DA or EA accounts represent some of the most privileged identities", high)
         self.assertIn("| Cotton.Adm | Administrators, Domain Admins, Schema Admins |", high)
         self.assertIn("| enterprise | Enterprise Admins, Backup Operators |", high)
         self.assertNotIn("| operator |", high)
         self.assertIn("two other accounts", other)
+        self.assertIn("Passwords were recovered for two other accounts", other)
+        self.assertLess(other.index("| operator |"), other.index("**Note**:"))
         self.assertIn("| operator | Backup Operators |", other)
         self.assertIn("| Cotton.Adm | Server Operators |", other)
         self.assertNotIn("| enterprise |", other)
         self.assertNotIn("Domain Admins", other)
         self.assertNotIn("example.test", high)
+
+        privileged["accounts"] = privileged["accounts"][:3]
+        other = commentary_privileged_users(results)
+        self.assertIn("A password was recovered for one other account", other)
+        self.assertLess(other.index("| operator |"), other.index("**Note**:"))
+
+        privileged["status"] = "available"
+        other = commentary_privileged_users(results)
+        self.assertEqual(other.count("**Note**:"), 1)
+        self.assertLess(other.index("| operator |"), other.index("**Note**:"))
 
     def test_da_without_verified_group_membership_is_labelled_as_name_match(self):
         results = {
@@ -1475,7 +1576,30 @@ class HtmlReportTests(unittest.TestCase):
             "privileged_users": {"accounts": []},
         }
         text = commentary_admins(results)
+        self.assertTrue(text.startswith(
+            "One Domain Administrator (DA) account had a password successfully recovered"
+        ))
+        self.assertIn("DA accounts represent some of the most privileged identities within Active Directory (AD)", text)
+        self.assertIn("Compromise of this credential", text)
         self.assertIn("| admin | Domain Admins (name match only) |", text)
+
+        results["admins"]["accounts"].append(
+            {"username": "EXAMPLE\\admin2", "password": "Password456!"}
+        )
+        text = commentary_admins(results)
+        self.assertTrue(text.startswith(
+            "A total of two Domain Administrator (DA) accounts had passwords successfully recovered"
+        ))
+        self.assertIn("DA accounts represent some of the most privileged identities", text)
+        self.assertIn("Compromise of these credentials", text)
+
+        results["admins"]["accounts"].extend(
+            {"username": f"EXAMPLE\\admin{i}", "password": "Password789!"}
+            for i in range(3, 11)
+        )
+        self.assertTrue(commentary_admins(results).startswith(
+            "A total of 10 Domain Administrator (DA) accounts had passwords successfully recovered"
+        ))
 
     def test_enterprise_admin_only_and_overlapping_groups(self):
         account = {"username": "EXAMPLE\\admin", "password": "Password123!",
@@ -1484,18 +1608,20 @@ class HtmlReportTests(unittest.TestCase):
             "status": "incomplete", "warnings": ["Some members were not resolved."],
             "accounts": [account],
         }}
-        self.assertIn("one Enterprise Administrator account had a password", commentary_admins(results))
+        self.assertIn("One Enterprise Administrator (EA) account had a password", commentary_admins(results))
+        self.assertIn("EA accounts represent some of the most privileged identities", commentary_admins(results))
         other = commentary_privileged_users(results)
         self.assertIn(
             "Privileged group coverage is incomplete: Some members were not resolved. "
-            "Some affected accounts may be missing. "
-            "Group memberships include nested membership",
+            "Some affected accounts may be missing.\n\n"
+            "**Note**: Group memberships include nested membership",
             other,
         )
         self.assertNotIn("| Username |", other)
         account["groups"].append("Domain Admins (example.test)")
         text = commentary_admins(results)
-        self.assertIn("one Domain or Enterprise Administrator account had a password", text)
+        self.assertIn("One Domain Administrator (DA) or Enterprise Administrator (EA) account had a password", text)
+        self.assertIn("DA or EA accounts represent some of the most privileged identities", text)
         self.assertEqual(text.count("| admin |"), 1)
 
     def test_domain_admin_and_other_privileged_findings_do_not_overlap(self):
@@ -1531,7 +1657,8 @@ class HtmlReportTests(unittest.TestCase):
                     if expected is None:
                         self.assertNotIn(finding_id, findings)
                     else:
-                        self.assertIn(f"A total of {expected} ", findings[finding_id]["description"])
+                        prefix = "One " if expected == "one" else f"A total of {expected} "
+                        self.assertTrue(findings[finding_id]["description"].startswith(prefix))
                 if expected_da:
                     self.assertNotIn("no recovered Domain Administrator passwords",
                                      executive_summary(results))
@@ -1570,7 +1697,7 @@ class HtmlReportTests(unittest.TestCase):
         self.assertNotIn("### Privileged Accounts", text)
         self.assertNotIn("### LM Hashes", text)
         self.assertLess(text.index("A password was reused"),
-                        text.index("A total of one shared NTLM hash"))
+                        text.index("One shared NTLM hash"))
         results["privileged_users"]["status"] = "incomplete"
         results["lm_hashes"].update({
             "count": 1, "uniqueHashes": 1, "duplicateHashes": 0,
@@ -1900,7 +2027,7 @@ class HtmlReportTests(unittest.TestCase):
                 findings = json.loads((root / "password-audit-findings.json").read_text())
                 finding = next(f for f in findings["findings"]
                                if f["id"] == "PRIV-ACCOUNT-001")
-                self.assertIn("one account", finding["description"])
+                self.assertIn("One account", finding["description"])
                 report = (root / "password-audit-report.html").read_text(encoding="utf-8")
                 self.assertIn("Backup Operators", report)
                 self.assertIn("Pa********3!", report)
@@ -1993,7 +2120,7 @@ class HtmlReportTests(unittest.TestCase):
                                if item["id"] == "PWD-REUSE-002")
                 self.assertIn("10 similarly named account pairs", related["description"])
                 report = (root / "password-audit-report.html").read_text(encoding="utf-8")
-                self.assertIn("Matching NTLM hash examples:", report)
+                self.assertIn("The following table shows a sample of account pairs with matching NTLM hashes:", report)
                 self.assertIn("training05", report)
                 self.assertNotIn("a" * 32, report.lower())
 

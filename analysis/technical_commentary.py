@@ -11,7 +11,7 @@ from collections import Counter
 
 from analysis.findings import build_findings_dict, finding_priority
 from common.utils import (
-    format_count_warnings, mask_password, natural_join, num_to_word, proportion_wording,
+    count_sentence_start, format_count_warnings, mask_password, natural_join, num_to_word, proportion_wording,
 )
 from ntds.analysis import privileged_group_name
 
@@ -92,18 +92,21 @@ def commentary_admins(results):
             privileged_group_name(group) == "Enterprise Admins"
             for account in admins for group in account["groups"]
         )
-        role = (
-            "Domain or Enterprise Administrator" if domain_admins and enterprise_admins
-            else "Enterprise Administrator" if enterprise_admins
-            else "Domain Administrator"
-        )
+        if domain_admins and enterprise_admins:
+            role = "Domain Administrator (DA) or Enterprise Administrator (EA)"
+            role_accounts = "DA or EA accounts"
+        elif enterprise_admins:
+            role = "Enterprise Administrator (EA)"
+            role_accounts = "EA accounts"
+        else:
+            role = "Domain Administrator (DA)"
+            role_accounts = "DA accounts"
         lines.append(
-            f"A total of {num_to_word(count)} {role} account"
+            f"{count_sentence_start(count)} {role} account"
             f"{'s had passwords' if count != 1 else ' had a password'} "
             "successfully recovered during the password audit. "
-            f"{'These accounts represent some of' if count != 1 else 'This account represents one of'} "
-            "the most privileged identities within AD and typically "
-            f"{'provide' if count != 1 else 'provides'} broad access to authentication services, directory "
+            f"{role_accounts} represent some of the most privileged identities "
+            "within Active Directory (AD) and typically provide broad access to authentication services, directory "
             f"data, and domain-joined systems. Compromise of {'these credentials' if count != 1 else 'this credential'} significantly increases "
             "the potential impact of credential exposure and may facilitate privilege escalation or "
             "wider compromise of the environment."
@@ -133,7 +136,7 @@ def commentary_privileged_users(results):
     lines = []
     domain = privileged.get("confirmed_domain")
     membership_note = (
-        "Group memberships include nested membership and are limited to the collected "
+        "**Note**: Group memberships include nested membership and are limited to the collected "
         "BloodHound data; they are not a complete assessment of all privileged access "
         "or attack paths."
     )
@@ -143,7 +146,6 @@ def commentary_privileged_users(results):
             + (f" for the confirmed domain {domain['name']}" if domain else "")
             + " is incomplete: " + format_count_warnings(privileged["warnings"])
             + " Some affected accounts may be missing."
-            + (f" {membership_note}" if privileged["accounts"] else "")
         )
     elif privileged["status"] == "unavailable":
         lines.append(
@@ -167,7 +169,6 @@ def commentary_privileged_users(results):
             f"{'Passwords were' if count != 1 else 'A password was'} recovered for {num_to_word(count)} "
             f"{'other ' if high_accounts else ''}account{'s' if count != 1 else ''} "
             "belonging to selected privileged groups."
-            + (f" {membership_note}" if privileged["status"] != "incomplete" else "")
         )
         lines.extend(["", "| Username | Groups | Password |",
                       "| ---------- | ---------- | ---------- |"])
@@ -180,7 +181,7 @@ def commentary_privileged_users(results):
             lines.append(
                 f"| {username} | {groups} | {password} |"
             )
-    elif privileged["accounts"] and privileged["status"] != "incomplete":
+    if privileged["accounts"]:
         if lines:
             lines.append("")
         lines.append(membership_note)
@@ -468,23 +469,24 @@ def commentary_hibp(results):
     if hibp is None:
         return ""
     count = hibp["count"]
+    checked = hibp["checked"]
+    checked_wording = count_sentence_start(checked)
     paragraph = (
         "Have I Been Pwned (HIBP) maintains Pwned Passwords, a dataset of "
         "passwords exposed in known data breaches. "
-        f"A total of {num_to_word(hibp['checked'])} enabled user "
-        f"account{'s were' if hibp['checked'] != 1 else ' was'} checked "
-        "against a locally downloaded copy of the dataset. "
-        f"A total of {num_to_word(count)} account{'s' if count != 1 else ''} "
-        f"had {'a matching password hash' if count == 1 else 'matching password hashes'}. "
-        + (
-            "However, it should be noted that a matching hash does not mean "
-            "the account itself appeared in a breach."
-            if count else
-            "A matching hash would not mean the account itself appeared in a breach."
-        )
+        f"{checked_wording} enabled user "
+        f"account{'s were' if checked != 1 else ' was'} checked "
+        "against a locally downloaded copy of the dataset, "
+        f"and {num_to_word(count) if count else 'none'} "
+        f"had {'a matching password hash' if count == 1 else 'matching password hashes'}."
+    )
+    note = (
+        "**Note**: A matching hash does not mean the account itself appeared in a breach."
+        if count else
+        "**Note**: A matching hash would not mean the account itself appeared in a breach."
     )
     if not count:
-        return paragraph
+        return "\n\n".join([paragraph, note])
     table = ["| Username | NTLM Hash |", "| ---------- | ---------- |"]
     table.extend(
         f"| {_display_username(account['username'])} | {account['masked_hash']} |"
@@ -496,6 +498,7 @@ def commentary_hibp(results):
          if len(hibp["examples"]) == 1 else
          "The following table shows a sample of accounts and their masked matching NTLM hashes:"),
         "\n".join(table),
+        note,
     ])
 
 
@@ -512,7 +515,7 @@ def commentary_ntlm_hash_reuse(results):
         if any(account["groups"] for account in group["accounts"])
     ]
     paragraph = (
-        f"A total of {num_to_word(len(groups))} shared NTLM "
+        f"{count_sentence_start(len(groups))} shared NTLM "
         f"hash{'es were' if len(groups) != 1 else ' was'} found across "
         f"{num_to_word(reuse['account_count'])} enabled user "
         f"account{'s' if reuse['account_count'] != 1 else ''}, regardless "
@@ -673,22 +676,25 @@ def commentary_similar_account_reuse(results):
     lines = []
 
     lines.append(
-        f"A total of {num_to_word(count)} account "
+        f"{count_sentence_start(count)} account "
         f"pair{'s' if count != 1 else ''} with similar names shared credentials, "
-        "based on recovered passwords or matching NTLM hashes. Similar names do not "
+        "based on recovered passwords or matching NT LAN Manager (NTLM) hashes. Similar names do not "
         "establish that accounts belong to the same person or have privileged roles. "
         "Where accounts serve different roles, shared credentials may undermine "
         "account separation and increase the impact of compromise."
     )
 
     examples = reuse_accounts[:5]
-    for field, heading, label in (
-        ("password", "Recovered password examples:", "Password"),
-        ("masked_hash", "Matching NTLM hash examples:", "NTLM Hash"),
+    for field, singular_heading, plural_heading, label in (
+        ("password", "The following table shows an account pair sharing a recovered password:",
+         "The following table shows a sample of account pairs sharing recovered passwords:", "Password"),
+        ("masked_hash", "The following table shows an account pair with a matching NTLM hash:",
+         "The following table shows a sample of account pairs with matching NTLM hashes:", "NTLM Hash"),
     ):
         matching = [account for account in examples if field in account]
         if not matching:
             continue
+        heading = singular_heading if len(matching) == 1 else plural_heading
         lines.extend(["", heading, "", f"| Username | {label} | Shared With |",
                       "| ---------- | ---------- | ---------- |"])
         for account in matching:
@@ -732,7 +738,7 @@ def commentary_username_passwords(results):
 
     lines = []
 
-    lines.append(f"A total of {num_to_word(count)} recovered password{'s' if count != 1 else ''} "
+    lines.append(f"{count_sentence_start(count)} recovered password{'s' if count != 1 else ''} "
         "contained the username or a variation thereof. Passwords incorporating username-related "
         "information reduce password entropy and may be more easily predicted by an attacker.")
 
@@ -839,7 +845,7 @@ def commentary_date_passwords(results):
 
     lines = []
 
-    lines.append(f"A total of {num_to_word(count)} recovered password{'s' if count != 1 else ''} "
+    lines.append(f"{count_sentence_start(count)} recovered password{'s' if count != 1 else ''} "
         "contained references to days, months, seasons, or other date-related terms. Such references are commonly used "
         "to improve memorability but result in predictable password construction patterns.")
 
@@ -899,7 +905,7 @@ def commentary_keyboard_walks(results):
     lines = []
 
     lines.append(
-        f"A total of {num_to_word(count)} recovered "
+        f"{count_sentence_start(count)} recovered "
         f"password{'s' if count != 1 else ''} contained "
         f"{'a keyboard walking pattern' if len(stats) == 1 else 'keyboard walking patterns'}. "
         "Keyboard sequences are widely "
@@ -966,7 +972,7 @@ def commentary_common_passwords(results):
 
     lines = []
 
-    lines.append(f"A total of {num_to_word(count)} recovered password{'s' if count != 1 else ''} "
+    lines.append(f"{count_sentence_start(count)} recovered password{'s' if count != 1 else ''} "
         "contained commonly used password terms or variants thereof. Common password terms remain prevalent "
         "within publicly available breach corpora and are routinely prioritised during password attacks.")
 

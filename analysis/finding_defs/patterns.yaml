@@ -13,7 +13,7 @@ username-derived-passwords:
     Advise users to select passwords unrelated to their username. Consider
     deploying password filtering solutions that block username-derived password
     constructions.
-  description_template: "A total of {count} password{s} contained username-derived content."
+  description_template: "{count_phrase} password{s} contained username-derived content."
 
 organisation-related-passwords:
   id: PWD-PATTERN-002
@@ -26,7 +26,7 @@ organisation-related-passwords:
     Advise users to select passwords unrelated to organisational terminology.
     Consider deploying password filtering solutions that block organisation-related
     password constructions.
-  description_template: "A total of {count} password{s} contained organisation-related terminology."
+  description_template: "{count_phrase} password{s} contained organisation-related terminology."
 
 common-passwords:
   id: PWD-PATTERN-003
@@ -38,7 +38,7 @@ common-passwords:
   remediation: |
     Advise users to avoid common dictionary words in passwords. Consider deploying
     password filtering solutions that block commonly used password terms.
-  description_template: "A total of {count} password{s} contained common password terminology."
+  description_template: "{count_phrase} password{s} contained common password terminology."
 
 date-based-passwords:
   id: PWD-PATTERN-004
@@ -50,7 +50,7 @@ date-based-passwords:
   remediation: |
     Advise users to avoid date-related references in passwords. Consider deploying
     password filtering solutions that block date-based password constructions.
-  description_template: "A total of {count} password{s} contained date-related content."
+  description_template: "{count_phrase} password{s} contained date-related content."
 
 keyboard-patterns:
   id: PWD-PATTERN-005
@@ -62,4 +62,4 @@ keyboard-patterns:
   remediation: |
     Advise users to avoid keyboard walking patterns in passwords. Consider
     deploying password filtering solutions that block keyboard sequence patterns.
-  description_template: "A total of {count} password{s} contained keyboard walking content."
+  description_template: "{count_phrase} password{s} contained keyboard walking content."

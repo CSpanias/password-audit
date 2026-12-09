@@ -6,7 +6,7 @@ positive observations, and a concluding assessment.
 """
 
 from analysis.findings import build_findings_dict, finding_priority
-from common.utils import num_to_word, proportion_wording
+from common.utils import count_sentence_start, num_to_word, proportion_wording
 
 
 def executive_summary(results, findings_data=None):
@@ -74,12 +74,12 @@ def executive_summary(results, findings_data=None):
                 f"{num_to_word(total)} password{'s' if total != 1 else ''} "
                 "could be recovered through offline password "
                 f"cracking from {num_to_word(enabled)} enabled "
-                f"account{'s' if enabled != 1 else ''}"
+                f"account{'s' if enabled != 1 else ''} ({results['crack_rate']}%)"
             )
         elif results["enabled_users"]:
             size, impact = proportion_wording(results["crack_rate"])
             recovery = (
-                f"{size} of user credentials could be recovered through offline "
+                f"{size} of user credentials ({results['crack_rate']}%) could be recovered through offline "
                 f"password cracking, indicating that {impact} passwords remain susceptible "
                 "to compromise if credential data is exposed"
             )
@@ -103,10 +103,10 @@ def executive_summary(results, findings_data=None):
         else:
             introduction += f" The assessment demonstrated that {recovery}."
     else:
-        introduction += (
-            " No plaintext passwords were recovered during the campaign. "
-            "This does not establish that unrecovered passwords are strong."
-        )
+        introduction += " No plaintext passwords were recovered during the campaign"
+        if results["enabled_users"]:
+            introduction += f" ({results['crack_rate']}% of enabled accounts)"
+        introduction += ". This does not establish that unrecovered passwords are strong."
     if results["password_length"]["minimum_length"] is None:
         introduction += (
             " Password length compliance could not be assessed because the "
@@ -202,7 +202,7 @@ def executive_summary(results, findings_data=None):
         ))
     elif breached:
         findings.append((("PWD-BREACH-001",),
-            f"A total of {num_to_word(results['hibp']['count'])} "
+            f"{count_sentence_start(results['hibp']['count'])} "
             f"account{'s had' if results['hibp']['count'] != 1 else ' had a'} "
             f"password hash{'es' if results['hibp']['count'] != 1 else ''} matching "
             "known breach data, increasing the risk of compromise."
@@ -216,7 +216,7 @@ def executive_summary(results, findings_data=None):
 
     if failure_count:
         findings.append((("PWD-POLICY-001",),
-            f"A total of {num_to_word(failure_count)} recovered "
+            f"{count_sentence_start(failure_count)} recovered "
             f"password{'s' if failure_count != 1 else ''} fell below the domain's configured "
             "minimum length and may be easier to guess or crack."
         ))

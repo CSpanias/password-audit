@@ -14,7 +14,7 @@ import os
 import yaml
 
 from analysis.finding import Finding
-from common.utils import num_to_word
+from common.utils import count_sentence_start, num_to_word
 
 
 _SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
@@ -109,7 +109,8 @@ def _format_description(template, count, **fmt_kwargs):
     were_was = "were" if count != 1 else "was"
 
     values = {
-        "count": num_to_word(count), "s": s, "were_was": were_was,
+        "count": num_to_word(count), "count_phrase": count_sentence_start(count),
+        "s": s, "were_was": were_was,
         "lm_hashes": ("a LAN Manager (LM) password hash" if count == 1
                       else "LAN Manager (LM) password hashes"),
         "recovered_passwords": "a recovered password" if count == 1 else "recovered passwords",
@@ -173,7 +174,7 @@ def build_findings(results):
         if finding_id == "ntlm-hash-reuse":
             groups = results["ntlm_hash_reuse"]["groups"]
             description += (
-                f" A total of {num_to_word(results['ntlm_hash_reuse']['account_count'])} "
+                f" {count_sentence_start(results['ntlm_hash_reuse']['account_count'])} "
                 f"account{'s are' if results['ntlm_hash_reuse']['account_count'] != 1 else ' is'} affected."
             )
             for index, group in enumerate(groups, 1):
