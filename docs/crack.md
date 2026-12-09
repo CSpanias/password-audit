@@ -1,13 +1,13 @@
 # Crack campaigns
 
-The `crack` commands run Hashcat campaigns, provide an estimate command based
-on prior runs, and summarise campaign history.
+The `crack` command runs Hashcat campaigns. The top-level `estimate` and
+`stats` commands use prior runs to estimate durations and summarise history.
 
 | Command | Purpose |
 | --- | --- |
 | `password-audit crack run` | Run an NTLM-only or LM-only campaign. |
-| `password-audit crack estimate` | Estimate phase durations from compatible local runs. |
-| `password-audit crack stats` | Review, export, or import campaign statistics. |
+| `password-audit estimate` | Estimate phase durations from compatible local runs. |
+| `password-audit stats` | Review, export, or import campaign statistics. |
 
 For combined NTLM and LM recovery, use the end-to-end
 [`audit`](audit.md) workflow.
@@ -155,7 +155,7 @@ Without comparable measured runs, the duration is
 A total with missing phases is marked partial.
 
 ```bash
-password-audit crack estimate --campaign campaign.json
+password-audit estimate --campaign campaign.json
 ```
 
 Hardware is not tracked, so changing machines or devices can make local
@@ -167,6 +167,7 @@ how long a phase runs.
 The statistics command groups measured phases by wordlist and rule filenames, hash mode,
 attack type and optimized-kernel setting. It shows sample counts, median
 recovery yield, median recoveries per minute, and observed phase positions.
+Each table is sorted by median yield, highest first; unknown yields appear last.
 Phase order is the position among the campaign's enabled phases, starting at
 1; disabled phases do not count. A configured phase may still be skipped
 during a run. Multiple positions indicate the combination appeared at
@@ -178,7 +179,7 @@ necessarily complete passwords; LM mode works with hash halves. A zero
 denominator is `Unknown`.
 
 ```bash
-password-audit crack stats
+password-audit stats
 ```
 
 Other Hashcat flags are recorded only as an indication that additional
@@ -201,8 +202,8 @@ Sharing is manual and opt-in; the tool never uploads statistics. Export local
 measured phases to a new file, review it, and share it separately:
 
 ```bash
-password-audit crack stats --export stats-to-share.json
-password-audit crack stats --import stats-from-a-colleague.json
+password-audit stats --export stats-to-share.json
+password-audit stats --import stats-from-a-colleague.json
 ```
 
 Exports contain only a random record ID, hash mode, attack category, wordlist
@@ -215,7 +216,7 @@ other sensitive information. Counts and combinations of fields can also be
 sensitive or linkable, especially for small assessments.
 
 Imported records are stored locally in `~/.password-audit/imported-statistics.json`
-and included in `crack stats`. Re-importing the same records does not count
+and included in `stats`. Re-importing the same records does not count
 them twice; conflicting records are rejected. 
 
 Exports contain local runs only, not records imported from others. Existing 

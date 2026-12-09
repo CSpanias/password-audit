@@ -280,17 +280,13 @@ def main():
             "recommended end-to-end workflow."
         ),
         epilog="""
-    Examples:
-
-        password-audit crack estimate \\
-            -C config.json
+    Example:
 
         password-audit crack run \\
             -H password-audit/ntlm-hashes.txt \\
             -C config.json \\
             -G internal-audit
 
-        password-audit crack stats
     """,
         formatter_class=CustomFormatter,
     )
@@ -301,10 +297,10 @@ def main():
     )
 
     #-----------------------------------------------
-    # Crack estimate submodule
+    # Estimate module
     #-----------------------------------------------
 
-    estimate_parser = crack_subparsers.add_parser(
+    estimate_parser = subparsers.add_parser(
         "estimate",
         help="Estimate duration from comparable local campaigns",
         description=(
@@ -316,7 +312,7 @@ def main():
         epilog=dedent("""
         Example:
 
-            password-audit crack estimate \\
+            password-audit estimate \\
                 -C config.json
         """)
     )
@@ -410,10 +406,10 @@ def main():
     )
 
     #-----------------------------------------------
-    # Crack stats submodule
+    # Statistics module
     #-----------------------------------------------
 
-    stats_parser = crack_subparsers.add_parser(
+    stats_parser = subparsers.add_parser(
         "stats",
         help="Review or share cracking statistics",
         description=(
@@ -426,7 +422,7 @@ def main():
         epilog=dedent("""
         Example:
 
-            password-audit crack stats
+            password-audit stats
         """)
     )
 

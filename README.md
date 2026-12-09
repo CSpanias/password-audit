@@ -20,7 +20,7 @@ It combines and extends the functionality of the following, now deprecated and d
 * LM password recovery support and candidate generation (`lm`)
 * Rich-formatted CLI help, analysis progress, summary tables, and an offline HTML dashboard
 * Self-contained HTML reports and JSON findings
-* Local campaign statistics, opt-in summary sharing, and duration estimation (`crack`)
+* Local campaign statistics and opt-in summary sharing (`stats`), and duration estimation (`estimate`)
 
 ## Installation
 

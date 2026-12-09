@@ -64,6 +64,96 @@ def fake_phase(**kwargs):
 
 
 class CampaignStatisticsTests(unittest.TestCase):
+    def test_stats_is_a_top_level_command(self):
+        with (
+            patch.object(sys, "argv", ["password-audit", "stats"]),
+            patch.object(cli_main, "print_phase_statistics") as command,
+        ):
+            main()
+        self.assertEqual(command.call_args.args[0].command, "stats")
+
+        with (
+            patch.object(sys, "argv", ["password-audit", "--help"]),
+            redirect_stdout(io.StringIO()) as output,
+            self.assertRaises(SystemExit) as exit_code,
+        ):
+            main()
+        self.assertEqual(exit_code.exception.code, 0)
+        self.assertIn("stats", output.getvalue())
+
+        with (
+            patch.object(sys, "argv", ["password-audit", "crack", "stats"]),
+            redirect_stdout(io.StringIO()),
+            patch("sys.stderr", new_callable=io.StringIO),
+            self.assertRaises(SystemExit) as exit_code,
+        ):
+            main()
+        self.assertEqual(exit_code.exception.code, 2)
+
+    def test_estimate_is_a_top_level_command(self):
+        with (
+            patch.object(sys, "argv", ["password-audit", "estimate", "-C", "campaign.json"]),
+            patch.object(cli_main, "print_campaign_estimate") as command,
+        ):
+            main()
+        self.assertEqual(command.call_args.args[0].command, "estimate")
+        self.assertEqual(command.call_args.args[0].campaign, "campaign.json")
+
+        with (
+            patch.object(sys, "argv", ["password-audit", "estimate"]),
+            patch("sys.stderr", new_callable=io.StringIO),
+            self.assertRaises(SystemExit) as exit_code,
+        ):
+            main()
+        self.assertEqual(exit_code.exception.code, 2)
+
+        with (
+            patch.object(sys, "argv", ["password-audit", "crack", "estimate", "-C", "campaign.json"]),
+            patch("sys.stderr", new_callable=io.StringIO),
+            self.assertRaises(SystemExit) as exit_code,
+        ):
+            main()
+        self.assertEqual(exit_code.exception.code, 2)
+
+    def test_statistics_tables_sort_median_yield_and_unknowns(self):
+        def record(identifier, name, recovered, remaining, other=False, mode="1000"):
+            return {
+                "id": identifier, "hashMode": mode, "type": "wordlist",
+                "wordlist": name, "rule": None, "hasRule": False,
+                "otherFlags": other, "optimized": False, "position": 1,
+                "newRecovered": recovered, "remainingBefore": remaining, "duration": 60,
+            }
+
+        records = [
+            record("1", "z-high", 70, 100, mode="3000"),
+            record("2", "z-high", 30, 100, mode="3000"),
+            record("3", "b-tie", 20, 100),
+            record("4", "a-tie", 20, 100),
+            record("5", "a-zero", 0, 100),
+            record("6", "a-unknown", 0, 0),
+            record("7", "z-other-high", 60, 100, other=True),
+            record("8", "a-other-low", 10, 100, other=True),
+            record("9", "a-other-zero", 0, 100, other=True),
+            record("10", "a-other-unknown", 0, 0, other=True),
+        ]
+        output = io.StringIO()
+        with (
+            patch.object(statistics, "local_statistics",
+                         return_value=([(item, "fingerprint") for item in records], 0)),
+            patch.object(statistics, "imported_statistics", return_value={}),
+            patch.object(statistics, "console", Console(file=output, width=220)),
+        ):
+            statistics.print_phase_statistics()
+        text = output.getvalue()
+        for names in (
+            ("z-high", "a-tie", "b-tie", "a-zero", "a-unknown"),
+            ("z-other-high", "a-other-low", "a-other-zero", "a-other-unknown"),
+        ):
+            positions = [text.index(name) for name in names]
+            self.assertEqual(positions, sorted(positions))
+        self.assertIn("50.00%", text)
+        self.assertIn("Unknown", text)
+
     def test_test_run_notice_precedes_crack_campaign_loading(self):
         for enabled in (False, True):
             output = io.StringIO()
@@ -183,7 +273,7 @@ class CampaignStatisticsTests(unittest.TestCase):
                     statistics.export_statistics(export)
                 second_export = root / "cli-export.json"
                 with (
-                    patch.object(sys, "argv", ["password-audit", "crack", "stats",
+                    patch.object(sys, "argv", ["password-audit", "stats",
                                                "--export", str(second_export)]),
                     redirect_stdout(io.StringIO()) as output,
                 ):
@@ -257,7 +347,7 @@ class CampaignStatisticsTests(unittest.TestCase):
                 self.assertEqual(statistics.import_statistics(export), (3, 0))
                 self.assertEqual(statistics.import_statistics(export), (0, 3))
                 with (
-                    patch.object(sys, "argv", ["password-audit", "crack", "stats",
+                    patch.object(sys, "argv", ["password-audit", "stats",
                                                "--import", str(export)]),
                     redirect_stdout(io.StringIO()) as output,
                 ):

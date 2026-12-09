@@ -260,6 +260,24 @@ def phase_identity(hash_mode, phase, settings):
     })
 
 
+def _sorted_by_yield(groups):
+    entries = (
+        (key, items, [
+            100 * item["newRecovered"] / item["remainingBefore"]
+            for item in items if item["remainingBefore"] > 0
+        ])
+        for key, items in groups.items()
+    )
+    return sorted(
+        entries,
+        key=lambda entry: (
+            not entry[2],
+            -statistics.median(entry[2]) if entry[2] else 0,
+            str(entry[0]),
+        ),
+    )
+
+
 def print_phase_statistics(args=None):
     if args is not None and getattr(args, "export_file", None):
         count, skipped = export_statistics(args.export_file)
@@ -309,12 +327,8 @@ def print_phase_statistics(args=None):
         table.add_column("Median yield", justify="right")
         table.add_column("Median recovered/min", justify="right")
         table.add_column("Phase order", justify="right")
-        for key, items in sorted(groups.items(), key=lambda item: str(item[0])):
+        for key, items, yields in _sorted_by_yield(groups):
             mode, _, name, rule, optimized = key
-            yields = [
-                100 * item["newRecovered"] / item["remainingBefore"]
-                for item in items if item["remainingBefore"] > 0
-            ]
             rates = [
                 60 * item["newRecovered"] / item["duration"]
                 for item in items if item["duration"] > 0
@@ -348,13 +362,7 @@ def print_phase_statistics(args=None):
         table.add_column("Other flags")
         table.add_column("Runs", justify="right")
         table.add_column("Median yield", justify="right")
-        for (mode, wordlist, rule, other), items in sorted(
-            unmatched.items(), key=lambda item: str(item[0])
-        ):
-            yields = [
-                100 * item["newRecovered"] / item["remainingBefore"]
-                for item in items if item["remainingBefore"] > 0
-            ]
+        for (mode, wordlist, rule, other), items, yields in _sorted_by_yield(unmatched):
             yield_text = f"{statistics.median(yields):.2f}%" if yields else "Unknown"
             if yields and len(yields) < len(items):
                 yield_text += f" (n={len(yields)})"
