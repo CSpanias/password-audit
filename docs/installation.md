@@ -16,14 +16,22 @@ binary and data directories in the campaign file; see
 
 ## Install for use
 
-Install [`uv`](https://docs.astral.sh/uv/getting-started/installation/) and 
-then `password-audit`:
+Install [`uv`](https://docs.astral.sh/uv/getting-started/installation/) with
+the command for your platform:
 
 ```bash
-# Install UV
+# macOS/Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
-# Install password-audit
+```powershell
+# Windows PowerShell
+irm https://astral.sh/uv/install.ps1 | iex
+```
+
+Then install `password-audit`:
+
+```bash
 uv tool install git+https://github.com/CSpanias/password-audit
 
 # Check installation

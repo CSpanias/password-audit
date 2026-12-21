@@ -29,10 +29,19 @@ It combines and extends the functionality of the following, now deprecated and d
 > Recommended for most users who simply want to use the framework.
 
 ```bash
-# Install UV
+# Install UV on macOS/Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
+```
 
-# Install password-audit
+On Windows, install UV from PowerShell:
+
+```powershell
+irm https://astral.sh/uv/install.ps1 | iex
+```
+
+Then install Password Audit:
+
+```bash
 uv tool install git+https://github.com/CSpanias/password-audit
 
 # Verify installation
